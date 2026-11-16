@@ -20,8 +20,10 @@ blocked on the items in §3, not on code.
   `ew_reengagement`, `ew_followup_nudge`, `ew_imported_terms`.
 - **Eastern Wear follow-up sender workflow built** in n8n (inactive until
   cutover) — uses `ew_followup_nudge`, no telecoms content.
-- **Layla's model switched to `deepseek/deepseek-v3.2`** (reasoning off) in the
-  EW workflow.
+- **Layla's model switched to `deepseek/deepseek-v4.1-flash-1017`** (reasoning
+  off) in the EW workflow — newer generation, ~5× cheaper per message than the
+  v3.2 originally chosen (input is $0.04/M vs $0.26/M; Layla's prompt-heavy
+  calls are almost all input). Jev verification unchanged.
 
 ### Security hardening (pre-launch)
 - **18 permissive anonymous/public RLS policies removed** across 9 Supabase

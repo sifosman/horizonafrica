@@ -77,6 +77,20 @@ export async function upsertShopifyProduct(
     if (vErr) {
       console.error(`[shopify-sync] variants for ${product.id} failed:`, vErr.message);
     }
+
+    // Prune variants no longer on this product in Shopify. Variant IDs are
+    // immutable — when a product's options change, Shopify mints new IDs and
+    // the old ones 404. Without pruning they linger as available=true with
+    // stale price/stock, surfacing in the catalog and order stock checks.
+    const keep = product.variants.map((v) => v.id).join(",");
+    const { error: pruneErr } = await supabase
+      .from("shopify_variants")
+      .update({ available: false })
+      .eq("product_id", productRow.id)
+      .not("shopify_variant_id", "in", `(${keep})`);
+    if (pruneErr) {
+      console.error(`[shopify-sync] variant prune for ${product.id} failed:`, pruneErr.message);
+    }
   }
 
   return productRow.id;

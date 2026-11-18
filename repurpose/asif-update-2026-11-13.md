@@ -50,6 +50,21 @@ blocked on the items in §3, not on code.
 | EW UI suite | **50 pass / 0 fail** |
 | Order flow (live draft order + paid webhook) | **26 pass / 0 fail** |
 | Cutover readiness check | **39 pass / 0 fail / 0 warn** |
+| Gap coverage suite (added 16 Nov) | **33 pass / 0 fail** |
+| EW conversation quality (added 16 Nov, on v4.1-flash) | **24 pass / 0 fail** |
+| Controlled payment/follow-up live test (16 Nov) | **all pass** |
+
+### Data-integrity fixes since this report (16 Nov)
+- **Stale-order expiry wired in** — `pending_payment` orders now expire on
+  the follow-ups cron (was dead code; stale links stayed open indefinitely).
+- **Shopify variant pruning** — variants deleted/recreated in Shopify no
+  longer linger as "in stock" in our mirror (227 stale rows cleaned on first
+  sync). This one matters for trading: Layla could previously have quoted a
+  variant that no longer exists, and order creation failed with a raw
+  Shopify error instead of a clean out-of-stock.
+- **Order/delivery category border aligned to spec** — "where is my order?"
+  now categorises as `orders` per the test matrix; parcel/shipping terms stay
+  `delivery`.
 
 ---
 

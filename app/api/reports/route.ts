@@ -189,9 +189,9 @@ export async function GET(request: NextRequest) {
     }
   });
   const scoreDistribution = [
-    { name: "HOT", value: scoreCounts.HOT, color: "#002050" },
-    { name: "WARM", value: scoreCounts.WARM, color: "#b9c6ea" },
-    { name: "COLD", value: scoreCounts.COLD, color: "#dae2fd" },
+    { name: "HOT", value: scoreCounts.HOT, color: "#21152b" },
+    { name: "WARM", value: scoreCounts.WARM, color: "#cbbdd6" },
+    { name: "COLD", value: scoreCounts.COLD, color: "#e7deee" },
   ];
 
   // Status breakdown
@@ -241,8 +241,8 @@ export async function GET(request: NextRequest) {
 
   // Escalation summary
   const escalationData = [
-    { type: "Escalated to Human", count: totalEscalated, color: "#f06000" },
-    { type: "Handled by AI", count: Math.max(0, totalLeads - totalEscalated), color: "#002050" },
+    { type: "Escalated to Human", count: totalEscalated, color: "#8a6d1f" },
+    { type: "Handled by AI", count: Math.max(0, totalLeads - totalEscalated), color: "#21152b" },
   ];
 
   // Orders by track (scope freeze §6 — stock-on-hand and imported must be

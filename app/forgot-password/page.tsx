@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Loader2, Mail, ArrowRight, ArrowLeft, ShieldCheck, CheckCircle2 } from "lucide-react";
-import logo from "@/app/assets/logo.png";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -37,15 +35,11 @@ export default function ForgotPasswordPage() {
       <div className="relative z-10 w-full max-w-md">
         <div className="rounded-2xl border border-outline-variant/50 bg-white p-8 shadow-xl">
           <div className="mb-6 flex flex-col items-center">
-            <div className="relative mb-4 h-28 w-56">
-              <Image
-                src={logo}
-                alt="Eastern Wear by Kersh"
-                fill
-                className="object-contain"
-                priority
-              />
-            </div>
+            <img
+              src="/ew-logo.svg"
+              alt="Eastern Wear by Kersh"
+              className="mb-4 h-24 w-auto object-contain"
+            />
             <div className="text-center">
               <h1 className="mb-1 text-2xl font-semibold text-on-surface">Reset password</h1>
               <p className="text-sm text-on-surface-variant">

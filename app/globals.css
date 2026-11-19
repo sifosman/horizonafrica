@@ -3,63 +3,64 @@
 @theme {
   --font-sans: var(--font-inter);
 
-  /* Material Design 3 inspired palette derived from brand logo */
-  --color-background: #faf8ff;
-  --color-on-background: #001040;
-  --color-surface: #faf8ff;
-  --color-on-surface: #001040;
-  --color-surface-variant: #dae2fd;
-  --color-on-surface-variant: #2a3349;
-  --color-surface-dim: #d2d9f4;
-  --color-surface-bright: #faf8ff;
+  /* Eastern Wear palette — deep plum, lavender and antique gold from
+     easternwearbykersh.com */
+  --color-background: #faf7fc;
+  --color-on-background: #21152b;
+  --color-surface: #faf7fc;
+  --color-on-surface: #21152b;
+  --color-surface-variant: #e7deee;
+  --color-on-surface-variant: #4a4152;
+  --color-surface-dim: #ddd2e4;
+  --color-surface-bright: #faf7fc;
   --color-surface-container-lowest: #ffffff;
-  --color-surface-container-low: #f2f3ff;
-  --color-surface-container: #eaedff;
-  --color-surface-container-high: #e2e7ff;
-  --color-surface-container-highest: #dae2fd;
+  --color-surface-container-low: #f4eff7;
+  --color-surface-container: #ede7f1;
+  --color-surface-container-high: #e7e0ec;
+  --color-surface-container-highest: #e0d8e7;
 
-  --color-inverse-surface: #001030;
-  --color-inverse-on-surface: #eef0ff;
-  --color-inverse-primary: #ffb689;
+  --color-inverse-surface: #2c2136;
+  --color-inverse-on-surface: #f4edf7;
+  --color-inverse-primary: #d9bdf5;
 
-  --color-primary: #f06000;
+  --color-primary: #4b2c6d;
   --color-on-primary: #ffffff;
-  --color-primary-container: #ffddb8;
-  --color-on-primary-container: #612f00;
-  --color-primary-fixed: #ffddb8;
-  --color-primary-fixed-dim: #ffb689;
-  --color-on-primary-fixed: #2a1700;
-  --color-on-primary-fixed-variant: #653e00;
+  --color-primary-container: #e9d8f8;
+  --color-on-primary-container: #33134f;
+  --color-primary-fixed: #e9d8f8;
+  --color-primary-fixed-dim: #d9bdf5;
+  --color-on-primary-fixed: #241135;
+  --color-on-primary-fixed-variant: #4b2c6d;
 
-  --color-secondary: #002050;
+  --color-secondary: #21152b;
   --color-on-secondary: #ffffff;
-  --color-secondary-container: #dae2fd;
-  --color-on-secondary-container: #001945;
-  --color-secondary-fixed: #dae2fd;
-  --color-secondary-fixed-dim: #b9c6ea;
-  --color-on-secondary-fixed: #001945;
-  --color-on-secondary-fixed-variant: #001945;
+  --color-secondary-container: #e7deee;
+  --color-on-secondary-container: #21152b;
+  --color-secondary-fixed: #e7deee;
+  --color-secondary-fixed-dim: #cbbdd6;
+  --color-on-secondary-fixed: #21152b;
+  --color-on-secondary-fixed-variant: #21152b;
 
-  --color-tertiary: #005fa8;
+  --color-tertiary: #8a6d1f;
   --color-on-tertiary: #ffffff;
-  --color-tertiary-container: #c5e7ff;
-  --color-on-tertiary-container: #001d2e;
-  --color-tertiary-fixed: #c5e7ff;
-  --color-tertiary-fixed-dim: #8fcaf2;
-  --color-on-tertiary-fixed: #001e2d;
-  --color-on-tertiary-fixed-variant: #004c6a;
+  --color-tertiary-container: #f3e5bd;
+  --color-on-tertiary-container: #443505;
+  --color-tertiary-fixed: #f3e5bd;
+  --color-tertiary-fixed-dim: #e0cb8f;
+  --color-on-tertiary-fixed: #443505;
+  --color-on-tertiary-fixed-variant: #6d5510;
 
   --color-error: #ba1a1a;
   --color-on-error: #ffffff;
   --color-error-container: #ffdad6;
   --color-on-error-container: #93000a;
 
-  --color-outline: #506080;
-  --color-outline-variant: #b9c6ea;
+  --color-outline: #7d6f88;
+  --color-outline-variant: #d5cade;
 
   /* Legacy aliases for compatibility */
-  --color-success: #002050;
-  --color-warning: #f06000;
+  --color-success: #21152b;
+  --color-warning: #8a6d1f;
 
   --radius-sm: 0.25rem;
   --radius-md: 0.5rem;

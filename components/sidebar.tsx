@@ -1,10 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, Users, MessageSquare, Radio, Settings, X, Plus, HelpCircle, LogOut, BarChart3, Bell, FileText, Package, HeartPulse, Megaphone, PhoneOutgoing, ShoppingBag } from "lucide-react";
-import logo from "@/app/assets/logo.png";
 
 const navItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -40,11 +38,10 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
       >
         {/* Brand Header */}
         <div className="mb-6 flex items-center justify-between px-4">
-          <Image
-            src={logo}
+          <img
+            src="/ew-logo.svg"
             alt="Eastern Wear by Kersh"
-            className="h-20 w-auto object-contain"
-            priority
+            className="h-16 w-auto object-contain"
           />
           <button
             onClick={onClose}

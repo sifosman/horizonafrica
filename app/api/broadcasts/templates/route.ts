@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { META_GRAPH_BASE } from "@/lib/meta";
 
 const META_API_VERSION = process.env.META_API_VERSION ?? "v21.0";
 const META_WABA_ID = process.env.META_WABA_ID!;
@@ -91,7 +92,7 @@ export async function GET() {
   try {
     const allTemplates: MetaTemplate[] = [];
     let url: string | null =
-      `https://graph.facebook.com/${META_API_VERSION}/${META_WABA_ID}/message_templates?fields=name,status,language,category,components&limit=100`;
+      `${META_GRAPH_BASE}/${META_API_VERSION}/${META_WABA_ID}/message_templates?fields=name,status,language,category,components&limit=100`;
 
     while (url) {
       const res = await fetch(url, {

@@ -1,24 +1,37 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/lib/supabase/service";
 import { normalizePhone } from "@/lib/phone-utils";
+import { isPhoneOptedOut } from "@/lib/opt-out";
+import { isHumanTakeover } from "@/lib/handover";
+import { staffAlert } from "@/lib/staff-alerts";
 import type { FollowUpResult } from "@/lib/follow-ups";
 import type { Order, OrderFollowUp } from "@/lib/types";
+import { META_GRAPH_BASE } from "@/lib/meta";
 
 const META_API_VERSION = process.env.META_API_VERSION ?? "v21.0";
 const META_PHONE_NUMBER_ID = process.env.META_PHONE_NUMBER_ID!;
 const META_ACCESS_TOKEN = process.env.META_ACCESS_TOKEN!;
 
+// Send retries within a step before giving up and moving on (D2).
+const MAX_SEND_ATTEMPTS = 3;
+// A nudge that fails is retried this soon; a nudge suppressed by a human
+// takeover is retried after this delay (D2/D5).
+const RETRY_DELAY_MS = 15 * 60 * 1000;
+const TAKEOVER_POSTPONE_MS = 60 * 60 * 1000;
+
 /**
  * Nudge cadence for unpaid orders, in hours since order creation.
- * FOLLOWUP_HOURS="4,24,72" → 3 nudges at +4h, +24h, +72h.
+ * Default "4,12,20" → 3 nudges at +4h, +12h, +20h — all inside the 24h
+ * payment-link TTL (ORDER_LINK_TTL_HOURS), so every step can actually send
+ * before expiry (D1).
  */
 export function followUpHours(): number[] {
-  const raw = process.env.FOLLOWUP_HOURS ?? "4,24,72";
+  const raw = process.env.FOLLOWUP_HOURS ?? "4,12,20";
   const hours = raw
     .split(",")
     .map((h) => Number(h.trim()))
     .filter((h) => Number.isFinite(h) && h > 0);
-  return hours.length ? hours : [4, 24, 72];
+  return hours.length ? hours : [4, 12, 20];
 }
 
 /**
@@ -101,18 +114,6 @@ export async function cancelOrderFollowUps(
     .eq("status", "pending");
 }
 
-async function isOptedOut(
-  supabase: SupabaseClient,
-  phone: string
-): Promise<boolean> {
-  const { data } = await supabase
-    .from("opt_out_list")
-    .select("phone_number")
-    .eq("phone_number", phone)
-    .maybeSingle();
-  return Boolean(data);
-}
-
 async function isDeclined(
   supabase: SupabaseClient,
   leadId: number | null
@@ -134,7 +135,7 @@ async function sendNudge(
 ): Promise<{ ok: boolean; messageId?: string; error?: string }> {
   try {
     const res = await fetch(
-      `https://graph.facebook.com/${META_API_VERSION}/${META_PHONE_NUMBER_ID}/messages`,
+      `${META_GRAPH_BASE}/${META_API_VERSION}/${META_PHONE_NUMBER_ID}/messages`,
       {
         method: "POST",
         headers: {
@@ -232,8 +233,23 @@ export async function sendOrderFollowUps(): Promise<FollowUpResult> {
 
     // Stop condition 2: global opt-out (STOP) or declined lead.
     const phone = normalizePhone(nudge.phone_number);
-    if ((await isOptedOut(supabase, phone)) || (await isDeclined(supabase, nudge.lead_id))) {
+    if ((await isPhoneOptedOut(supabase, phone)) || (await isDeclined(supabase, nudge.lead_id))) {
       await finish("cancelled");
+      continue;
+    }
+
+    // A human agent owns this conversation — don't fire an automated
+    // payment reminder over their chat (D5). Postpone instead of
+    // cancelling: the order is still unpaid and the reminder is still
+    // wanted once the takeover is released.
+    if (await isHumanTakeover(phone, supabase)) {
+      await supabase
+        .from("follow_ups")
+        .update({
+          status: "pending",
+          scheduled_for: new Date(Date.now() + TAKEOVER_POSTPONE_MS).toISOString(),
+        })
+        .eq("id", nudge.id);
       continue;
     }
 
@@ -244,25 +260,13 @@ export async function sendOrderFollowUps(): Promise<FollowUpResult> {
       nudge.template_name
     );
 
-    if (!sent.ok) {
-      await finish("failed", { error: sent.error });
-      result.failed++;
-      result.errors.push(`${phone}: ${sent.error}`);
-      continue;
-    }
-
-    await finish("sent", {
-      sent_at: new Date().toISOString(),
-      meta_message_id: sent.messageId ?? null,
-    });
-    result.sent++;
-
-    // Schedule the next nudge, timed from order creation (FOLLOWUP_HOURS).
-    const nextStep = nudge.sequence_step + 1;
-    if (nextStep <= hours.length) {
+    // Schedules the next step at its configured offset from order creation.
+    const scheduleNextStep = async () => {
+      const nextStep = nudge.sequence_step + 1;
+      if (nextStep > hours.length) return;
       const base = new Date((order as Order).created_at).getTime();
       const scheduledFor = new Date(
-        base + hours[nextStep - 1] * 60 * 60 * 1000
+        Math.max(Date.now(), base + hours[nextStep - 1] * 60 * 60 * 1000)
       ).toISOString();
       await supabase.from("follow_ups").upsert(
         {
@@ -276,7 +280,47 @@ export async function sendOrderFollowUps(): Promise<FollowUpResult> {
         },
         { onConflict: "order_id,sequence_step", ignoreDuplicates: true }
       );
+    };
+
+    if (!sent.ok) {
+      const attempts = (nudge.attempts ?? 0) + 1;
+      result.failed++;
+      result.errors.push(`${phone}: ${sent.error}`);
+      if (attempts < MAX_SEND_ATTEMPTS) {
+        // Transient failure — hand the row back for the next cron run (D2).
+        await supabase
+          .from("follow_ups")
+          .update({
+            status: "pending",
+            attempts,
+            error: sent.error,
+            scheduled_for: new Date(Date.now() + RETRY_DELAY_MS).toISOString(),
+          })
+          .eq("id", nudge.id);
+      } else {
+        // Retries exhausted — surface the dead step, alert staff, and move
+        // the sequence on instead of silently dying here (D2).
+        await finish("failed", { attempts, error: sent.error });
+        await staffAlert(
+          "followup_send_failed",
+          `Payment reminder ${nudge.sequence_step} for order ${nudge.order_id} ` +
+            `to ${phone} failed ${attempts} times: ${sent.error ?? "unknown error"}`,
+          { phone, leadId: nudge.lead_id ?? null, context: { order_id: nudge.order_id } }
+        );
+        await scheduleNextStep();
+      }
+      continue;
     }
+
+    await finish("sent", {
+      attempts: (nudge.attempts ?? 0) + 1,
+      sent_at: new Date().toISOString(),
+      meta_message_id: sent.messageId ?? null,
+    });
+    result.sent++;
+
+    // Schedule the next nudge, timed from order creation (FOLLOWUP_HOURS).
+    await scheduleNextStep();
   }
 
   return result;

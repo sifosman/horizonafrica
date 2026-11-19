@@ -82,9 +82,10 @@ move. What turns OFF is the Horizon-Africa-specific automation and copy.
       under the new brand. (Keep the workflow for rollback; just deactivate.)
 - [ ] Review **"Layla Follow-up Sender"** (`Jz1na3ZFwZG1V0Vq`) — retarget its
       template/copy for Eastern Wear or deactivate until re-customised
-- [ ] Review **"Follow-ups Daily Trigger"** (`YcEUNe5qVam06kps`) — must now
-      process **order** follow-ups (M6) not telecoms lead follow-ups; verify the
-      pending `follow_ups` rows are Eastern Wear orders, or clear stale rows
+- [x] **"Follow-ups Trigger"** (`YcEUNe5qVam06kps`) — rescheduled from daily
+      09:00 to **every 30 minutes** (19 Nov 2026) so +4h/+12h/+20h order
+      reminders and the 24h link expiry fire on time. Still verify at cutover
+      that pending `follow_ups` rows are Eastern Wear orders, or clear stale rows
 - [ ] **Switch Layla to the Eastern Wear workflow:**
       1. Publish/activate `XrSnS0xF2bKZPSq1`
       2. Set Vercel `N8N_WEBHOOK_URL` →

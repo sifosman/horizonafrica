@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { META_GRAPH_BASE } from "@/lib/meta";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -86,7 +87,7 @@ async function checkMetaWhatsApp(): Promise<ServiceCheck> {
 
   try {
     const res = await fetch(
-      `https://graph.facebook.com/${apiVersion}/${phoneNumberId}?fields=display_phone_number,verified_name,messaging_limit_tier,quality_rating`,
+      `${META_GRAPH_BASE}/${apiVersion}/${phoneNumberId}?fields=display_phone_number,verified_name,messaging_limit_tier,quality_rating`,
       {
         headers: { Authorization: `Bearer ${accessToken}` },
         signal: AbortSignal.timeout(8000),

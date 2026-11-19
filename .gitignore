@@ -42,3 +42,5 @@ repurpose/*env*.txt
 repurpose/*env*.md
 repurpose/*.rtf
 share/
+.next-break/
+tests/ew-break-server.log

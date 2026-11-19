@@ -33,13 +33,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Maximum 10,000 contacts per import" }, { status: 400 });
   }
 
-  // Normalize phone numbers and validate
+  // Normalize phone numbers and validate. A single malformed entry must not
+  // sink the import (G2): non-object rows and non-string/non-number phone or
+  // name values are coerced or skipped — normalizePhone expects a string.
   const normalized = contacts
     .map((c) => {
-      const phone = normalizePhone(c.phone_number || "");
+      if (!c || typeof c !== "object" || Array.isArray(c)) return null;
+      const raw = c.phone_number;
+      const phone = normalizePhone(
+        typeof raw === "string" ? raw : typeof raw === "number" ? String(raw) : ""
+      );
       if (!phone || phone.length < 10) return null;
+      const name = c.contact_name;
       return {
-        contact_name: c.contact_name || null,
+        contact_name:
+          typeof name === "string" && name.trim() ? name.trim().slice(0, 200) : null,
         phone_number: phone,
         group_id: Number(group_id),
         opt_in: true,

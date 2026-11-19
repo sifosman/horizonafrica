@@ -99,6 +99,7 @@ export interface BroadcastHistory {
   total_failed: number;
   status: BroadcastStatus;
   sent_by: string | null;
+  dedupe_key: string | null;
   created_at: string;
   completed_at: string | null;
 }
@@ -409,6 +410,8 @@ export interface Order {
   payment_link: string | null;
   status: OrderStatus;
   paid_at: string | null;
+  dedupe_key: string | null;
+  paid_notified_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -439,6 +442,7 @@ export interface OrderFollowUp {
   template_name: string;
   scheduled_for: string;
   status: OrderFollowUpStatus;
+  attempts: number;
   meta_message_id: string | null;
   error: string | null;
   sent_at: string | null;

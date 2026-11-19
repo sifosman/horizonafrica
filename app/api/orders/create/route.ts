@@ -122,6 +122,7 @@ export async function POST(req: NextRequest) {
           ? 409
           : result.error === "invalid_items" ||
               result.error === "invalid_phone" ||
+              result.error === "invalid_delivery_fee" ||
               result.error === "invalid_delivery_address"
             ? 400
             : 502;
@@ -132,6 +133,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json(
     {
       ok: true,
+      duplicate: result.duplicate === true,
       order_id: order.id,
       order_number: order.order_number,
       payment_link: order.payment_link,

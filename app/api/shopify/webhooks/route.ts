@@ -6,7 +6,12 @@ import {
   upsertShopifyProduct,
 } from "@/lib/shopify-sync";
 import { createServiceClient } from "@/lib/supabase/service";
-import { markOrderPaid, paidOrderIdentifiers } from "@/lib/orders";
+import {
+  markOrderCancelled,
+  markOrderPaid,
+  markOrderRefunded,
+  paidOrderIdentifiers,
+} from "@/lib/orders";
 import { ShopifyCustomer, ShopifyProduct } from "@/lib/shopify";
 import type { Order } from "@/lib/types";
 
@@ -37,6 +42,14 @@ async function notifyOrderPaid(order: Order, payload: Record<string, unknown>) {
     clearTimeout(timeout);
   }
 
+  // Mark the confirmation as delivered (B10). A Shopify redelivery that finds
+  // the order already paid checks this flag and resends the notification
+  // instead of assuming the first attempt reached the customer.
+  await createServiceClient()
+    .from("orders")
+    .update({ paid_notified_at: new Date().toISOString() })
+    .eq("id", order.id);
+
   await createServiceClient().from("order_events").insert({
     order_id: order.id,
     event: "paid_notification_sent",
@@ -53,6 +66,8 @@ async function notifyOrderPaid(order: Order, payload: Record<string, unknown>) {
 //
 // Topics:
 //   orders/paid            → match Layla order, mark paid, notify n8n for confirmation/staff alert
+//   orders/cancelled       → reflect Shopify-side cancellation (B11); alerts when the order was paid
+//   refunds/create         → refunded orders stop counting as revenue (B11)
 //   products/update        → incremental product+variant upsert
 //   products/delete        → product+variants deactivated
 //   customers/create|update→ shopify_customers upsert + lead phone link
@@ -144,9 +159,32 @@ export async function POST(req: NextRequest) {
               `orders/paid received with no matching Layla order (shopify_order_id=${identifiers.shopifyOrderId ?? "unknown"})`
             );
           }
-          if (!paid.alreadyPaid) {
+          // Notify whenever the order is paid but the confirmation was never
+          // delivered (B10): a Shopify redelivery after an n8n outage finds the
+          // order already paid but paid_notified_at still null, so the customer
+          // confirmation must be sent now rather than assumed sent.
+          if (paid.order.status === "paid" && !paid.order.paid_notified_at) {
             await notifyOrderPaid(paid.order, payload);
           }
+          break;
+        }
+        case "orders/cancelled": {
+          // A Shopify-side cancellation must reflect on the Layla order (B11).
+          // Non-Layla orders legitimately land here too, so no match is quiet.
+          const identifiers = paidOrderIdentifiers(payload);
+          await markOrderCancelled(supabase, identifiers);
+          break;
+        }
+        case "refunds/create": {
+          // Refund payloads carry the refund id, not the order id — match via
+          // payload.order_id against the stored shopify_order_id (B11).
+          const orderId = Number(payload.order_id);
+          await markOrderRefunded(supabase, {
+            shopifyOrderId: Number.isFinite(orderId) ? orderId : null,
+            paidAt:
+              typeof payload.created_at === "string" ? payload.created_at : null,
+            payload,
+          });
           break;
         }
         default:

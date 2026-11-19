@@ -235,7 +235,7 @@ async function main() {
     const missingAddress = await api("/api/orders/create", {
       method: "POST",
       auth: true,
-      body: JSON.stringify({ phone: TEST_PHONE_LOCAL, items: [{ variant_id: variant.shopify_variant_id, qty: 1 }], delivery_method: "delivery" }),
+      body: JSON.stringify({ phone: TEST_PHONE_LOCAL, items: [{ variant_id: variant.shopify_variant_id, qty: 1 }], delivery_method: "delivery", delivery_fee_cents: 12000 }),
     });
     missingAddress.status === 400 && missingAddress.body?.error === "invalid_delivery_address"
       ? pass("Delivery order requires a street address")
@@ -261,7 +261,7 @@ async function main() {
         phone: TEST_PHONE_LOCAL,
         items: [{ variant_id: variant.shopify_variant_id, qty: 1 }],
         delivery_method: "delivery",
-        delivery_fee_cents: 5000,
+        delivery_fee_cents: 12000,
         delivery_address: {
           address1: "1 Order Flow Avenue",
           suburb: "Test suburb",
@@ -294,8 +294,8 @@ async function main() {
       [orderRow.status === "pending_payment", "pending payment status"],
       [orderRow.order_track === "stock_on_hand", "stock-on-hand track"],
       [orderRow.delivery_method === "delivery", "delivery method"],
-      [orderRow.delivery_fee_cents === 5000, "delivery fee"],
-      [orderRow.total_cents === (variant.price_cents ?? 0) + 5000, "total includes delivery fee"],
+      [orderRow.delivery_fee_cents === 12000, "delivery fee"],
+      [orderRow.total_cents === (variant.price_cents ?? 0) + 12000, "total includes delivery fee"],
       [typeof orderRow.payment_link === "string" && orderRow.payment_link.includes("/invoices/"), "secure invoice URL"],
       [Array.isArray(orderRow.items) && orderRow.items.length === 1, "item snapshot"],
     ];

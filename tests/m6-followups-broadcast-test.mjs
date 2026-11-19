@@ -308,7 +308,7 @@ async function main() {
       [nudge.phone_number === ORDER_PHONE, `phone=${nudge.phone_number}`],
       [nudge.template_name?.length > 0, `template=${nudge.template_name}`],
     ];
-    const firstNudgeHours = Number((process.env.FOLLOWUP_HOURS ?? "4,24,72").split(",")[0]) || 4;
+    const firstNudgeHours = Number((process.env.FOLLOWUP_HOURS ?? "4,12,20").split(",")[0]) || 4;
     const expectedAt = new Date(liveOrder.created_at).getTime() + firstNudgeHours * 3_600_000;
     nudgeChecks.push([
       Math.abs(new Date(nudge.scheduled_for).getTime() - expectedAt) < 120_000,
@@ -349,7 +349,7 @@ async function main() {
         return res.body?.[0] ?? null;
       });
       nudgeIds.push(step2.id);
-      const secondHours = Number((process.env.FOLLOWUP_HOURS ?? "4,24,72").split(",")[1]) || 24;
+      const secondHours = Number((process.env.FOLLOWUP_HOURS ?? "4,12,20").split(",")[1]) || 24;
       const expected2 = new Date(liveOrder.created_at).getTime() + secondHours * 3_600_000;
       step2.status === "pending" && Math.abs(new Date(step2.scheduled_for).getTime() - expected2) < 120_000
         ? pass("Nudge step 2 scheduled after send", `≈ +${secondHours}h`)
@@ -368,7 +368,7 @@ async function main() {
           return res.body?.[0] ?? null;
         });
         nudgeIds.push(step2.id);
-        const secondHours = Number((process.env.FOLLOWUP_HOURS ?? "4,24,72").split(",")[1]) || 24;
+        const secondHours = Number((process.env.FOLLOWUP_HOURS ?? "4,12,20").split(",")[1]) || 24;
         const expected2 = new Date(liveOrder.created_at).getTime() + secondHours * 3_600_000;
         step2.status === "pending" && Math.abs(new Date(step2.scheduled_for).getTime() - expected2) < 120_000
           ? pass("Nudge step 2 scheduled after send", `≈ +${secondHours}h`)

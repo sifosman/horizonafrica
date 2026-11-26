@@ -25,9 +25,13 @@ const pageTitles: Record<string, string> = {
   "/conversations": "Conversations",
   "/orders": "Orders",
   "/broadcasts": "Broadcasts",
+  "/campaigns": "Campaigns",
+  "/calling-queue": "Calling Queue",
+  "/follow-ups": "Follow-Ups",
+  "/templates": "Templates",
   "/reports": "Reports",
   "/products": "Products",
-    "/settings": "Settings",
+  "/settings": "Settings",
   "/health": "System Health",
 };
 
@@ -58,7 +62,13 @@ function timeAgo(iso: string): string {
 export function TopBar({ user, onMenuClick }: TopBarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const title = pageTitles[pathname] ?? "Overview";
+  const title =
+    pageTitles[pathname] ??
+    Object.keys(pageTitles)
+      .filter((p) => p !== "/dashboard" && pathname.startsWith(p + "/"))
+      .sort((a, b) => b.length - a.length)
+      .map((p) => pageTitles[p])[0] ??
+    "Overview";
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -171,7 +181,7 @@ export function TopBar({ user, onMenuClick }: TopBarProps) {
             </div>
           )}
         </div>
-        <button className="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-all hover:bg-surface-container-low hover:text-secondary">
+        <button aria-label="Help" className="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-all hover:bg-surface-container-low hover:text-secondary">
           <HelpCircle className="h-5 w-5" />
         </button>
         <div className="mx-2 h-6 w-px bg-outline-variant/50" />

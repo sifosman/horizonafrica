@@ -45,6 +45,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
           />
           <button
             onClick={onClose}
+            aria-label="Close menu"
             className="text-on-surface-variant hover:text-on-surface lg:hidden"
           >
             <X className="h-5 w-5" />

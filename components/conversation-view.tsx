@@ -54,6 +54,13 @@ export function ConversationView({ threads, leadScores, humanTakeovers }: Conver
   const scoreOf = (t: ConversationThread): LeadScore =>
     leadScores?.[t.phone_number] ?? t.lead_score;
 
+  // Prefer the thread's latest contact_name; selectedMessages is oldest-first
+  // so [0] would show a stale name if the customer renamed themselves.
+  const selectedName =
+    threads.find((t) => t.phone_number === selectedPhone)?.contact_name ??
+    selectedMessages[selectedMessages.length - 1]?.contact_name ??
+    selectedPhone;
+
   const filtered = useMemo(() => {
     return threads.filter((t) => {
       const matchesSearch =
@@ -181,11 +188,11 @@ export function ConversationView({ threads, leadScores, humanTakeovers }: Conver
             <div className="flex items-center justify-between border-b border-outline-variant/30 px-5 py-4">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-container-high text-sm font-bold text-secondary">
-                  {(selectedMessages[0]?.contact_name ?? threads.find((t) => t.phone_number === selectedPhone)?.contact_name ?? selectedPhone).charAt(0).toUpperCase()}
+                  {(selectedName ?? "").charAt(0).toUpperCase()}
                 </div>
                 <div>
                   <p className="font-semibold text-on-surface">
-                    {selectedMessages[0]?.contact_name ?? threads.find((t) => t.phone_number === selectedPhone)?.contact_name ?? selectedPhone}
+                    {selectedName}
                   </p>
                   <p className="text-xs text-on-surface-variant">{selectedPhone}</p>
                   {isTakenOver(selectedPhone) && (

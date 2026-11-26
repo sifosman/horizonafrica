@@ -15,6 +15,9 @@
  *               Meta template status, Shopify connectivity, prompt files
  *   ui        → every dashboard page, auth flow, EW branding sweep,
  *               responsive layouts, console errors (Playwright)
+ *   uideep    → field-level DB-vs-UI fidelity + safe interactions
+ *               (lead edit, takeover, contacts, queue, campaign draft,
+ *               alert emails — all reverted; ~150 checks)
  *   api       → route auth/401s, session CRUD, RLS anon-access denial,
  *               schema columns, dedupe constraints, export formats
  *   orders    → stock-on-hand order flow: validation, live stock check,
@@ -100,6 +103,15 @@ const STAGES = [
     resultsFile: "tests/ew-ui-results.json",
     parse: parseSummary({ pass: "pass", fail: "fail", warn: "warn" }),
     timeout: 10 * 60_000,
+  },
+  {
+    id: "uideep",
+    name: "Deep UI components — field-level fidelity + interactions",
+    file: "tests/ew-ui-components-test.mjs",
+    args: HEADED ? [] : ["--headless"],
+    resultsFile: "tests/ew-ui-components-results.json",
+    parse: parseSummary({ pass: "pass", fail: "fail", warn: "warn" }),
+    timeout: 20 * 60_000,
   },
   {
     id: "api",

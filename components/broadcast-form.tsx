@@ -670,7 +670,7 @@ export function ContactsManager({ groups, contacts: initialContacts }: ContactsM
                       </span>
                     </td>
                     <td className="py-2.5">
-                      <button onClick={() => deleteContact(String(c.id))} className="text-on-surface-variant hover:text-error">
+                      <button onClick={() => deleteContact(String(c.id))} aria-label={`Delete contact ${c.contact_name ?? c.phone_number}`} className="text-on-surface-variant hover:text-error">
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </td>

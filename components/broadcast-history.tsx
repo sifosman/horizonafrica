@@ -19,7 +19,7 @@ export function BroadcastHistoryList({ history, pageSize = 10 }: BroadcastHistor
   if (history.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-on-surface-variant">
-        No broadcasts sent yet. Campaign history will appear here once WhatsApp is active.
+        No broadcasts sent yet. Broadcasts you send will appear here.
       </p>
     );
   }

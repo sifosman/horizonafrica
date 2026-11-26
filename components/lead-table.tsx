@@ -70,6 +70,7 @@ export function LeadTable({ leads }: LeadTableProps) {
           <select
             value={scoreFilter}
             onChange={(e) => { setScoreFilter(e.target.value as LeadScore | "ALL"); setPage(0); }}
+            aria-label="Filter by score"
             className="rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2.5 text-sm focus:border-secondary focus:outline-none"
           >
             {scoreOptions.map((s) => (
@@ -79,6 +80,7 @@ export function LeadTable({ leads }: LeadTableProps) {
           <select
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value as LeadStatus | "ALL"); setPage(0); }}
+            aria-label="Filter by status"
             className="rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2.5 text-sm focus:border-secondary focus:outline-none"
           >
             {statusOptions.map((s) => (
@@ -161,6 +163,7 @@ export function LeadTable({ leads }: LeadTableProps) {
             <button
               onClick={() => setPage(Math.max(0, currentPage - 1))}
               disabled={currentPage === 0}
+              aria-label="Previous page"
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-outline-variant text-on-surface-variant transition hover:bg-surface-container-low disabled:opacity-40"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -171,6 +174,7 @@ export function LeadTable({ leads }: LeadTableProps) {
             <button
               onClick={() => setPage(Math.min(totalPages - 1, currentPage + 1))}
               disabled={currentPage === totalPages - 1}
+              aria-label="Next page"
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-outline-variant text-on-surface-variant transition hover:bg-surface-container-low disabled:opacity-40"
             >
               <ChevronRight className="h-4 w-4" />
@@ -254,7 +258,7 @@ function LeadDetailDrawer({ lead, onClose, onSaved }: { lead: Lead; onClose: () 
                 Edit
               </button>
             )}
-            <button onClick={onClose} className="text-on-surface-variant hover:text-on-surface">
+            <button onClick={onClose} aria-label="Close lead details" className="text-on-surface-variant hover:text-on-surface">
               <X className="h-5 w-5" />
             </button>
           </div>

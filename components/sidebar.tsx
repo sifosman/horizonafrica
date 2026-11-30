@@ -39,9 +39,9 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
         {/* Brand Header */}
         <div className="mb-6 flex items-center justify-between px-4">
           <img
-            src="/ew-logo.svg"
+            src="/ew-badge.png"
             alt="Eastern Wear by Kersh"
-            className="h-16 w-auto object-contain"
+            className="h-16 w-auto rounded-lg object-cover"
           />
           <button
             onClick={onClose}

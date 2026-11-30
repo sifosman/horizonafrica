@@ -36,9 +36,9 @@ export default function ForgotPasswordPage() {
         <div className="rounded-2xl border border-outline-variant/50 bg-white p-8 shadow-xl">
           <div className="mb-6 flex flex-col items-center">
             <img
-              src="/ew-logo.svg"
+              src="/ew-badge.png"
               alt="Eastern Wear by Kersh"
-              className="mb-4 h-24 w-auto object-contain"
+              className="mb-4 h-24 w-auto rounded-lg object-cover"
             />
             <div className="text-center">
               <h1 className="mb-1 text-2xl font-semibold text-on-surface">Reset password</h1>

@@ -115,6 +115,10 @@ move. What turns OFF is the Horizon-Africa-specific automation and copy.
       - `LEAD_FOLLOWUP_TEMPLATE=ew_followup_nudge`
       (code defaults already match; set explicitly so no stale `horizon_*`
       override can ever take effect)
+      - `N8N_ORDER_PAID_URL=https://n8n.horizonafrica.co.za/webhook/order-paid`
+      (paid-order confirmation to customer + staff fulfilment email; the
+      "Eastern Wear - Order Paid Notification" workflow `kcmhDMWS9GX3DwY8`
+      is already live and tested)
 - [ ] Verify Meta GET verification passes on the live domain
 - [ ] Send a test inbound message from a tester number to the live line
 

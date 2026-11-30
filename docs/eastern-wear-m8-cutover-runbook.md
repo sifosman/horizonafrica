@@ -107,6 +107,20 @@ move. What turns OFF is the Horizon-Africa-specific automation and copy.
       - Meta webhook callback URL + re-verify (GET challenge)
       - n8n HTTP nodes calling the app (process, handover, follow-ups, orders)
       - `APP_URL`/callback env vars in Vercel
+- [ ] Set Shopify env vars in Vercel (inert on the telecom build — safe to
+      pre-stage; **without these the deployed Shopify sync and webhook routes
+      503**):
+      - `SHOPIFY_STORE_DOMAIN` — e.g. `<store>.myshopify.com`
+      - `SHOPIFY_CLIENT_ID` + `SHOPIFY_CLIENT_SECRET` — Dev Dashboard app
+        credentials (used for OAuth token grant AND as the webhook HMAC
+        fallback secret)
+      - `SHOPIFY_API_VERSION` — optional (defaults to `2025-01`)
+      - `SHOPIFY_WEBHOOK_SECRET` — optional; only needed if app-registered
+        webhook signing differs from the client secret
+      - `N8N_ORDER_PAID_URL=https://n8n.horizonafrica.co.za/webhook/order-paid`
+      (paid-order confirmation to customer + staff fulfilment email; the
+      "Eastern Wear - Order Paid Notification" workflow `kcmhDMWS9GX3DwY8`
+      is already live and tested)
 - [ ] Set EW follow-up env vars in Vercel (both are inert on the telecom
       build — `order-follow-ups.ts` doesn't exist there and telecom
       `follow-ups.ts` hardcodes `horizon_followup_v6` — so they may be
@@ -115,10 +129,6 @@ move. What turns OFF is the Horizon-Africa-specific automation and copy.
       - `LEAD_FOLLOWUP_TEMPLATE=ew_followup_nudge`
       (code defaults already match; set explicitly so no stale `horizon_*`
       override can ever take effect)
-      - `N8N_ORDER_PAID_URL=https://n8n.horizonafrica.co.za/webhook/order-paid`
-      (paid-order confirmation to customer + staff fulfilment email; the
-      "Eastern Wear - Order Paid Notification" workflow `kcmhDMWS9GX3DwY8`
-      is already live and tested)
 - [ ] Verify Meta GET verification passes on the live domain
 - [ ] Send a test inbound message from a tester number to the live line
 
@@ -135,6 +145,12 @@ move. What turns OFF is the Horizon-Africa-specific automation and copy.
       Meta subscription + scheduler heartbeat
 - [ ] **Chatwoot Handover Sync** active — assignment pauses Layla, resolve releases
 - [ ] Dashboard loads; orders, follow-ups, reports render on live data
+- [ ] Shopify webhook plumbing confirmed: run a manual product sync (Products
+      page → "Sync now") and check `shopify_webhook_events` receives real
+      deliveries (any product/customer edit in Shopify admin should appear
+      within a minute). The 8 subscriptions registered 30 Nov 2026 all point
+      at `/api/shopify/webhooks` — if that route still redirects to `/login`,
+      the deployment did not pick up PR #13
 - [ ] One dry-run order flow on a tester number (payment link generates; do not
       pay) — or go straight to the pilot's real paid order if scheduled now
 

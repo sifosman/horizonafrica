@@ -1,5 +1,6 @@
 import { createServiceClient } from "@/lib/supabase/service";
 import { normalizePhone } from "@/lib/phone-utils";
+import { isPhoneOptedOut } from "@/lib/opt-out";
 import { logCampaignError } from "@/lib/campaign-engine";
 
 interface EnrolmentDetection {
@@ -9,7 +10,37 @@ interface EnrolmentDetection {
   stop_detected: boolean;
 }
 
-const STOP_PATTERN = /^\s*(stop|unsubscribe|opt out|opt-out|do not contact me|don'?t contact me|remove me)\s*$/i;
+/**
+ * Opt-out intent detection. Customers do not send a bare "STOP" — they send
+ * "Stop.", "pls stop messaging me", "Unsubscribe me" or Afrikaans "hou op"
+ * (A5). Punctuation and emoji are stripped before matching. Rules:
+ *   - the message STARTS with "stop" (optionally "pls"/"please") — covers
+ *     "stop", "stop please", "stop messaging me", "STOP ALL", "stop 🛑"
+ *   - or it contains an explicit opt-out phrase anywhere.
+ * A stray "stop" mid-sentence ("where is the bus stop") does not match.
+ */
+const STOP_PHRASES = [
+  "unsubscribe",
+  "opt out",
+  "optout",
+  "do not contact",
+  "dont contact",
+  "don't contact",
+  "remove me",
+  "hou op",
+];
+
+export function isStopMessage(messageBody: string | null | undefined): boolean {
+  if (!messageBody) return false;
+  const normalized = messageBody
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!normalized) return false;
+  if (/^(?:(?:pls|please)\s+)?stop\b/.test(normalized)) return true;
+  return STOP_PHRASES.some((phrase) => normalized.includes(phrase));
+}
 
 /**
  * Run a supabase-js query, retrying once on failure. supabase-js resolves with
@@ -65,6 +96,7 @@ export async function detectAndMarkCampaignResponse(
 ): Promise<EnrolmentDetection | null> {
   const supabase = createServiceClient();
   const phone = normalizePhone(phoneNumber);
+  const isStop = isStopMessage(messageBody);
 
   // Find any active or no_response_final enrolment for this phone number.
   // Including no_response_final allows late responses (after the cron grace
@@ -76,11 +108,64 @@ export async function detectAndMarkCampaignResponse(
     .in("status", ["active", "no_response_final"])
     .order("updated_at", { ascending: false })
     .limit(1)
-    .single();
+    .maybeSingle();
+
+  // STOP is global and unconditional (A1/A2): the opt-out is honoured even
+  // when the phone has no active enrolment — or only terminal ones — because
+  // consent can't depend on campaign state. The opt_out_list write comes
+  // first so the customer is protected even if a later write fails.
+  if (isStop) {
+    const { error: optOutListErr } = await withRetry(() =>
+      supabase
+        .from("opt_out_list")
+        .upsert(
+          {
+            phone_number: phone,
+            reason: "STOP keyword",
+            source_campaign_id: enrolment?.campaign_id ?? null,
+          },
+          { onConflict: "phone_number" }
+        )
+    );
+    if (optOutListErr) {
+      await logCampaignWriteError(
+        enrolment?.campaign_id ?? null,
+        enrolment?.id ?? null,
+        phone,
+        "opt_out_upsert_failed",
+        optOutListErr.message
+      );
+    }
+
+    // Mark ALL active/no_response_final enrolments for this phone as opted_out,
+    // not just the detected one. The customer requested to stop all marketing
+    // communication, so every active campaign enrolment should be closed.
+    // This write is retried because a silently-dropped opt-out update leaves
+    // the enrolment 'active' while the phone is on the global opt-out list.
+    const { error: optOutErr } = await withRetry(() =>
+      supabase
+        .from("campaign_enrolments")
+        .update({
+          status: "opted_out",
+          final_outcome: "OPTED OUT",
+        })
+        .eq("phone_number", phone)
+        .in("status", ["active", "no_response_final"])
+    );
+    if (optOutErr) {
+      await logCampaignWriteError(
+        enrolment?.campaign_id ?? null,
+        enrolment?.id ?? null,
+        phone,
+        "opt_out_update_failed",
+        optOutErr.message
+      );
+    }
+
+    if (!enrolment) return null;
+  }
 
   if (!enrolment) return null;
-
-  const isStop = messageBody ? STOP_PATTERN.test(messageBody.trim()) : false;
 
   // Record the inbound interaction (always, even for STOP or empty bodies)
   const { error: interactionErr } = await supabase.from("campaign_interactions").insert({
@@ -106,54 +191,6 @@ export async function detectAndMarkCampaignResponse(
   }
 
   if (isStop) {
-    // Mark ALL active/no_response_final enrolments for this phone as opted_out,
-    // not just the detected one. The customer requested to stop all marketing
-    // communication, so every active campaign enrolment should be closed.
-    // This write is retried because a silently-dropped opt-out update leaves
-    // the enrolment 'active' while the phone is on the global opt-out list.
-    const { error: optOutErr } = await withRetry(() =>
-      supabase
-        .from("campaign_enrolments")
-        .update({
-          status: "opted_out",
-          final_outcome: "OPTED OUT",
-        })
-        .eq("phone_number", phone)
-        .in("status", ["active", "no_response_final"])
-    );
-    if (optOutErr) {
-      await logCampaignWriteError(
-        enrolment.campaign_id,
-        enrolment.id,
-        phone,
-        "opt_out_update_failed",
-        optOutErr.message
-      );
-    }
-
-    // Add to global opt_out_list (upsert — phone is unique)
-    const { error: optOutListErr } = await withRetry(() =>
-      supabase
-        .from("opt_out_list")
-        .upsert(
-          {
-            phone_number: phone,
-            reason: "STOP keyword",
-            source_campaign_id: enrolment.campaign_id,
-          },
-          { onConflict: "phone_number" }
-        )
-    );
-    if (optOutListErr) {
-      await logCampaignWriteError(
-        enrolment.campaign_id,
-        enrolment.id,
-        phone,
-        "opt_out_upsert_failed",
-        optOutListErr.message
-      );
-    }
-
     return {
       enrolment_id: enrolment.id,
       campaign_id: enrolment.campaign_id,
@@ -209,14 +246,7 @@ export async function detectAndMarkCampaignResponse(
  * Check if a phone number is in the global opt-out list.
  */
 export async function isOptedOut(phoneNumber: string): Promise<boolean> {
-  const supabase = createServiceClient();
-  const phone = normalizePhone(phoneNumber);
-  const { data } = await supabase
-    .from("opt_out_list")
-    .select("id")
-    .eq("phone_number", phone)
-    .maybeSingle();
-  return !!data;
+  return isPhoneOptedOut(createServiceClient(), phoneNumber);
 }
 
 export interface InboundMessage {
@@ -255,10 +285,39 @@ interface MetaWebhookMessage {
  * A message with no extractable content returns an empty messageBody; callers
  * must not treat that as a real reply.
  */
-export function extractInboundMessage(payload: unknown): InboundMessage | null {
+/**
+ * Extract ALL inbound customer messages from a webhook payload. Meta batches
+ * — one delivery can hold several entries, each with several messages, from
+ * different customers. Processing only entry[0].messages[0] silently drops
+ * the rest, including STOP replies (E1/E2).
+ */
+export function extractInboundMessages(payload: unknown): InboundMessage[] {
+  const messages: InboundMessage[] = [];
   try {
-    const entry = (payload as { entry?: Array<{ changes?: Array<{ value?: { messages?: MetaWebhookMessage[] } }> }> })?.entry?.[0];
-    const message = entry?.changes?.[0]?.value?.messages?.[0];
+    const entries = (payload as {
+      entry?: Array<{ changes?: Array<{ value?: { messages?: MetaWebhookMessage[] } }> }>;
+    })?.entry ?? [];
+    for (const entry of entries) {
+      for (const change of entry?.changes ?? []) {
+        for (const message of change?.value?.messages ?? []) {
+          const extracted = toInboundMessage(message);
+          if (extracted) messages.push(extracted);
+        }
+      }
+    }
+  } catch {
+    // A malformed payload yields whatever was extracted so far
+  }
+  return messages;
+}
+
+/** First inbound message in the payload, or null. */
+export function extractInboundMessage(payload: unknown): InboundMessage | null {
+  return extractInboundMessages(payload)[0] ?? null;
+}
+
+function toInboundMessage(message: MetaWebhookMessage): InboundMessage | null {
+  try {
     if (!message || !message.from) return null;
 
     const phoneNumber = message.from;

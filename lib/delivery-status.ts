@@ -1,5 +1,6 @@
 import { createServiceClient } from "@/lib/supabase/service";
 import { normalizePhone } from "@/lib/phone-utils";
+import { recordOptOut } from "@/lib/opt-out";
 import { MessageDeliveryFailure } from "@/lib/types";
 
 interface MetaStatusError {
@@ -88,6 +89,47 @@ export async function recordDeliveryStatuses(
       })
       .eq("wamid", wamid)
       .in("status", predecessors);
+
+    // Order payment reminders store their wamid too — reflect Meta delivery
+    // failures onto them so the reminder doesn't stay "sent" and the rest of
+    // the sequence doesn't keep firing at a blocked number (E12).
+    if (status === "failed") {
+      await markFollowUpFailed(supabase, wamid, err?.code, errText);
+    }
+  }
+}
+
+/**
+ * Mark the follow_ups row for this wamid failed and stop the rest of the
+ * order's reminder sequence when the failure is a permanent block:
+ *   131050 — user opted out of marketing messages (also record the opt-out)
+ *   131026 — recipient is not a WhatsApp user (pointless to keep nudging)
+ */
+async function markFollowUpFailed(
+  supabase: ReturnType<typeof createServiceClient>,
+  wamid: string,
+  errorCode: number | undefined,
+  errText: string | null
+): Promise<void> {
+  const { data: followUp } = await supabase
+    .from("follow_ups")
+    .update({ status: "failed", error: errText })
+    .eq("meta_message_id", wamid)
+    .in("status", ["sending", "sent"])
+    .select("id, order_id, phone_number")
+    .maybeSingle();
+
+  if (!followUp) return;
+
+  if (errorCode === 131050 || errorCode === 131026) {
+    await supabase
+      .from("follow_ups")
+      .update({ status: "cancelled" })
+      .eq("order_id", followUp.order_id)
+      .eq("status", "pending");
+  }
+  if (errorCode === 131050 && followUp.phone_number) {
+    await recordOptOut(supabase, followUp.phone_number, "Meta 131050 marketing opt-out");
   }
 }
 

@@ -101,6 +101,7 @@ export function AlertEmailsManager() {
               <button
                 onClick={() => removeEmail(email)}
                 disabled={saving}
+                aria-label={`Remove ${email}`}
                 className="text-on-surface-variant transition hover:text-error disabled:opacity-50"
               >
                 <Trash2 className="h-4 w-4" />

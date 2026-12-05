@@ -2,9 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import { Loader2, Lock, Mail, Eye, EyeOff, ArrowRight, ShieldCheck } from "lucide-react";
-import logo from "@/app/assets/logo.png";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -48,15 +46,11 @@ export default function LoginPage() {
         <div className="rounded-2xl border border-outline-variant/50 bg-white p-8 shadow-xl">
           {/* Brand Header */}
           <div className="mb-6 flex flex-col items-center">
-            <div className="relative mb-4 h-28 w-56">
-              <Image
-                src={logo}
-                alt="Horizon Africa"
-                fill
-                className="object-contain"
-                priority
-              />
-            </div>
+            <img
+              src="/ew-badge.png"
+              alt="Eastern Wear by Kersh"
+              className="mb-4 h-24 w-auto rounded-lg object-cover"
+            />
             <div className="text-center">
               <h1 className="mb-1 text-2xl font-semibold text-on-surface">Welcome back</h1>
               <p className="text-sm text-on-surface-variant">Please enter your details to sign in</p>
@@ -171,7 +165,7 @@ export default function LoginPage() {
             <p className="text-[13px] text-on-surface-variant">
               Don&apos;t have an account?{" "}
               <a
-                href="mailto:admin@horizonafrica.co.za"
+                href="mailto:orders@easternwearbykersh.com"
                 className="font-semibold text-secondary transition-colors hover:underline"
               >
                 Contact Administrator

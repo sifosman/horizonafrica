@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { META_GRAPH_BASE } from "@/lib/meta";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -86,7 +87,7 @@ async function checkMetaWhatsApp(): Promise<ServiceCheck> {
 
   try {
     const res = await fetch(
-      `https://graph.facebook.com/${apiVersion}/${phoneNumberId}?fields=display_phone_number,verified_name,messaging_limit_tier,quality_rating`,
+      `${META_GRAPH_BASE}/${apiVersion}/${phoneNumberId}?fields=display_phone_number,verified_name,messaging_limit_tier,quality_rating`,
       {
         headers: { Authorization: `Bearer ${accessToken}` },
         signal: AbortSignal.timeout(8000),
@@ -340,7 +341,16 @@ async function checkChatwoot(): Promise<ServiceCheck> {
 async function checkWebhookProxy(): Promise<ServiceCheck> {
   const start = Date.now();
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://dashboard.horizonafrica.co.za";
-  const verifyToken = process.env.META_VERIFY_TOKEN ?? "horizon_africa_verify_2026";
+  const verifyToken = process.env.META_VERIFY_TOKEN;
+
+  if (!verifyToken) {
+    return {
+      name: "WhatsApp Webhook Proxy",
+      status: "down",
+      latencyMs: null,
+      message: "META_VERIFY_TOKEN not configured",
+    };
+  }
 
   try {
     const res = await fetch(`${baseUrl}/api/whatsapp-webhook?hub.mode=subscribe&hub.verify_token=${encodeURIComponent(verifyToken)}&hub.challenge=healthcheck`, {

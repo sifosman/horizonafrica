@@ -239,9 +239,9 @@ export function CampaignReportClient({ stats }: Props) {
                 <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                 <Tooltip />
                 <Legend />
-                <Bar dataKey="Sent" fill="#6750A4" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Delivered" fill="#006C4C" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Responses" fill="#005AC1" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Sent" fill="#3d2226" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Delivered" fill="#a6652a" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Responses" fill="#6e1c31" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

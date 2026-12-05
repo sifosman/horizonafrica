@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendFollowUps } from "@/lib/follow-ups";
+import { sendOrderFollowUps } from "@/lib/order-follow-ups";
+import { expireStaleOrders } from "@/lib/orders";
+import { createServiceClient } from "@/lib/supabase/service";
 
 export async function POST(request: NextRequest) {
   const authHeader = request.headers.get("authorization");
@@ -21,7 +24,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const result = await sendFollowUps();
+  // Unpaid links older than ORDER_LINK_TTL_HOURS (default 24) are dead —
+  // expire them BEFORE sending due reminders so a stale order doesn't get
+  // one last nudge moments before it expires.
+  const supabase = createServiceClient();
+  const { expired } = await expireStaleOrders(supabase);
 
-  return NextResponse.json(result);
+  const result = await sendFollowUps();
+  const orderResult = await sendOrderFollowUps();
+
+  return NextResponse.json({
+    ...result,
+    order_follow_ups: orderResult,
+    orders_expired: expired,
+  });
 }

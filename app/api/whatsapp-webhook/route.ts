@@ -1,13 +1,18 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { detectAndMarkCampaignResponse, extractInboundMessage } from "@/lib/campaign-detection";
+import { detectAndMarkCampaignResponse, extractInboundMessages } from "@/lib/campaign-detection";
 import { classifyResponse } from "@/lib/classification";
 import { extractStatusUpdates, recordDeliveryFailures, recordDeliveryStatuses } from "@/lib/delivery-status";
+import { getHumanTakeover } from "@/lib/handover";
+import { staffAlert } from "@/lib/staff-alerts";
 import { createServiceClient } from "@/lib/supabase/service";
 
-const VERIFY_TOKEN = process.env.META_VERIFY_TOKEN ?? "horizon_africa_verify_2026";
-const N8N_WEBHOOK_URL = "https://n8n.horizonafrica.co.za/webhook/whatsapp-webhook";
-const N8N_ERROR_WEBHOOK_URL = "https://n8n.horizonafrica.co.za/webhook/webhook-proxy-error";
+const VERIFY_TOKEN = process.env.META_VERIFY_TOKEN;
+const N8N_WEBHOOK_URL =
+  process.env.N8N_WEBHOOK_URL ?? "https://n8n.horizonafrica.co.za/webhook/whatsapp-webhook";
+const N8N_ERROR_WEBHOOK_URL =
+  process.env.N8N_ERROR_WEBHOOK_URL ??
+  "https://n8n.horizonafrica.co.za/webhook/webhook-proxy-error";
 
 async function sendErrorAlert(error: string) {
   try {
@@ -43,30 +48,77 @@ function verifyMetaSignature(rawBody: string, header: string | null): boolean | 
 }
 
 /**
- * Record an inbound wamid after the message has been fully forwarded. Returns
- * true when the marker was already there (duplicate delivery).
+ * Claim an inbound wamid BEFORE processing. inbound_webhook_messages.wamid is
+ * the primary key, so a concurrent duplicate delivery loses the insert race
+ * and is acked without reprocessing (C5). The marker is deleted again if the
+ * downstream forward fails, so a genuine Meta retry still reprocesses (C6).
+ * Returns "claimed" | "duplicate" | "unavailable" (dedup table unreachable —
+ * process anyway, no worse than before).
  */
-async function isDuplicateDelivery(wamid: string): Promise<boolean> {
+async function claimDelivery(
+  wamid: string,
+  phone: string
+): Promise<"claimed" | "duplicate" | "unavailable"> {
   try {
-    const { data } = await createServiceClient()
+    const { error } = await createServiceClient()
       .from("inbound_webhook_messages")
-      .select("wamid")
-      .eq("wamid", wamid)
-      .maybeSingle();
-    return !!data;
+      .insert({ wamid, phone_number: phone });
+    if (!error) return "claimed";
+    if (error.code === "23505") return "duplicate";
+    return "unavailable";
   } catch {
-    return false; // Dedup unavailable — process anyway (no worse than before)
+    return "unavailable";
   }
 }
 
-async function markDelivered(wamid: string, phone: string) {
+async function releaseClaims(wamids: string[]) {
+  if (!wamids.length) return;
   try {
     await createServiceClient()
       .from("inbound_webhook_messages")
-      .insert({ wamid, phone_number: phone });
+      .delete()
+      .in("wamid", wamids);
   } catch {
-    // Marker write failure only means a future retry may reprocess — acceptable
+    // A marker left behind means a Meta retry gets deduped — log and move on
+    console.error(`[webhook] failed to release ${wamids.length} dedup markers`);
   }
+}
+
+/** Alert staff once when a takeover older than TAKEOVER_STALE_HOURS still
+ * silences Layla while the customer keeps writing (D7). Deduped via a
+ * handover_events 'stale_takeover_alert' row per takeover. */
+async function alertOnStaleTakeover(phone: string) {
+  const staleHours = Number(process.env.TAKEOVER_STALE_HOURS ?? "72");
+  if (!Number.isFinite(staleHours) || staleHours <= 0) return;
+  const info = await getHumanTakeover(phone);
+  if (!info.takeover || !info.at) return;
+  const ageMs = Date.now() - new Date(info.at).getTime();
+  if (ageMs < staleHours * 60 * 60 * 1000) return;
+
+  const supabase = createServiceClient();
+  const { data: already } = await supabase
+    .from("handover_events")
+    .select("id")
+    .eq("action", "stale_takeover_alert")
+    .eq("phone_number", phone)
+    .gte("created_at", info.at)
+    .limit(1)
+    .maybeSingle();
+  if (already) return;
+
+  await supabase.from("handover_events").insert({
+    phone_number: phone,
+    lead_id: info.leadId,
+    action: "stale_takeover_alert",
+    actor: info.by ?? "system",
+  });
+  await staffAlert(
+    "stale_takeover",
+    `Customer ${phone} is still messaging but a human takeover by ` +
+      `${info.by ?? "unknown"} is ${Math.round(ageMs / 3600000)}h old — ` +
+      `release it or reply manually`,
+    { phone, leadId: info.leadId }
+  );
 }
 
 export async function GET(request: NextRequest) {
@@ -116,14 +168,51 @@ export async function POST(request: NextRequest) {
       }
     })();
 
-    const inbound = parsed ? extractInboundMessage(parsed) : null;
+    // Meta batches: one delivery can carry several entries, each with several
+    // messages from different customers. Every message is claimed, detected
+    // and classified individually (E1/E2).
+    const inboundMessages = parsed ? extractInboundMessages(parsed) : [];
 
     // --- Idempotency -----------------------------------------------------------
-    // Meta retries webhook deliveries on non-2xx/timeouts. If this wamid was
-    // already fully processed, ack it without duplicating interactions,
-    // classifications or n8n/AI work. The marker is written only AFTER a
-    // successful forward so a retried delivery can never be lost.
-    if (inbound?.metaMessageId && (await isDuplicateDelivery(inbound.metaMessageId))) {
+    // Meta retries webhook deliveries on non-2xx/timeouts. Claim each wamid
+    // atomically first: parallel duplicate deliveries lose the insert race
+    // and are acked without reprocessing (C5). Claims are released again if
+    // the n8n forward fails, so a real Meta retry can still reprocess (C6).
+    const newMessages: typeof inboundMessages = [];
+    const claimedWamids: string[] = [];
+    for (const inbound of inboundMessages) {
+      if (!inbound.metaMessageId) {
+        newMessages.push(inbound);
+        continue;
+      }
+      const claim = await claimDelivery(inbound.metaMessageId, inbound.phoneNumber);
+      if (claim === "duplicate") continue;
+      if (claim === "claimed") claimedWamids.push(inbound.metaMessageId);
+      newMessages.push(inbound);
+    }
+
+    // Meta reports delivery outcomes asynchronously via status callbacks on
+    // this same webhook (sent/delivered/read/failed). Update the originating
+    // campaign interaction / broadcast message / order follow-up so delivery
+    // and read-rate metrics reflect reality, persist failures for visibility,
+    // and alert staff on failures — otherwise they are silently marked as sent.
+    const statuses = parsed ? extractStatusUpdates(parsed) : [];
+    if (statuses.length > 0) {
+      try {
+        await recordDeliveryStatuses(statuses);
+        const failures = await recordDeliveryFailures(statuses);
+        for (const f of failures) {
+          await sendErrorAlert(
+            `WhatsApp delivery failed to ${f.recipient_phone}: ` +
+              `[${f.error_code}] ${f.error_title} — ${f.error_message}`
+          );
+        }
+      } catch {
+        // Status logging must never block forwarding
+      }
+    }
+
+    if (inboundMessages.length > 0 && newMessages.length === 0) {
       return NextResponse.json({ ok: true, duplicate: true });
     }
 
@@ -132,7 +221,7 @@ export async function POST(request: NextRequest) {
     // record the inbound interaction. This stops further campaign messages.
     // Then run intent classification on the response.
     // The message is still forwarded to n8n for the normal sales flow.
-    if (inbound) {
+    for (const inbound of newMessages) {
       try {
         const detection = await detectAndMarkCampaignResponse(
           inbound.phoneNumber,
@@ -160,42 +249,63 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Meta reports delivery outcomes asynchronously via status callbacks on
-    // this same webhook (sent/delivered/read/failed). Update the originating
-    // campaign interaction / broadcast message so delivery and read-rate
-    // metrics reflect reality, persist failures for visibility, and alert
-    // staff on failures — otherwise they are silently marked as sent.
-    if (parsed) {
+    // Status-only callbacks carry no customer message — they've been
+    // recorded above, so ack Meta now instead of forwarding. Each delivery
+    // receipt forwarded to n8n would burn a workflow execution that has no
+    // inbound message to process.
+    if (parsed && inboundMessages.length === 0 && statuses.length > 0) {
+      return NextResponse.json({ ok: true, status_callback: true });
+    }
+
+    // Human handover (§4.6): when a team member owns this conversation, flag
+    // it in the forwarded payload so the n8n workflow skips Layla's reply.
+    // The flag rides inside the Meta body as a top-level extension key — the
+    // workflow reads body._layla_context.human_takeover.
+    let forwardBody = body;
+    const firstInbound = newMessages[0] ?? null;
+    if (parsed && firstInbound) {
       try {
-        const statuses = extractStatusUpdates(parsed);
-        await recordDeliveryStatuses(statuses);
-        const failures = await recordDeliveryFailures(statuses);
-        for (const f of failures) {
-          await sendErrorAlert(
-            `WhatsApp delivery failed to ${f.recipient_phone}: ` +
-              `[${f.error_code}] ${f.error_title} — ${f.error_message}`
-          );
+        const takeover = await getHumanTakeover(firstInbound.phoneNumber);
+        parsed._layla_context = {
+          human_takeover: takeover.takeover,
+          message_type: firstInbound.messageType,
+          meta_message_id: firstInbound.metaMessageId,
+        };
+        forwardBody = JSON.stringify(parsed);
+        if (takeover.takeover) {
+          await alertOnStaleTakeover(firstInbound.phoneNumber);
         }
       } catch {
-        // Status logging must never block forwarding
+        // Context lookup failed — forward the original body untouched
       }
     }
 
-    const response = await fetch(N8N_WEBHOOK_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": contentType,
-      },
-      body,
-    });
-
-    if (response.ok && inbound?.metaMessageId) {
-      // Fully processed — mark the wamid so Meta retries short-circuit above.
-      await markDelivered(inbound.metaMessageId, inbound.phoneNumber);
+    // Meta expects an ack within seconds — a hung n8n must not hold this
+    // request open until the platform timeout (E5). On timeout/5xx the claims
+    // are released so Meta's retry reprocesses, and staff are alerted.
+    let response: Response;
+    try {
+      response = await fetch(N8N_WEBHOOK_URL, {
+        method: "POST",
+        headers: {
+          // forwardBody is always a JSON string (either the original Meta body or
+          // the re-serialized payload with _layla_context). Label it as JSON even
+          // when the inbound request was mislabeled — n8n parses body by
+          // content-type, and a text/plain label would leave it as an unparsed
+          // string that downstream nodes silently drop.
+          "Content-Type": parsed ? "application/json" : contentType,
+        },
+        body: forwardBody,
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (forwardErr) {
+      await releaseClaims(claimedWamids);
+      throw forwardErr;
     }
 
     const responseText = await response.text();
     if (!response.ok) {
+      await releaseClaims(claimedWamids);
       await sendErrorAlert(`n8n returned HTTP ${response.status} - ${responseText.substring(0, 500)}`);
     }
 

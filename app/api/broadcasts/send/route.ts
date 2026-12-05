@@ -1,7 +1,10 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { normalizePhone } from "@/lib/phone-utils";
+import { loadOptedOutPhones } from "@/lib/opt-out";
 import { formatDateTime } from "@/lib/format";
+import { META_GRAPH_BASE } from "@/lib/meta";
 
 export const maxDuration = 60;
 
@@ -60,28 +63,31 @@ export async function POST(request: NextRequest) {
   if (test_phone) {
     recipients = [{ phone_number: test_phone, contact_name: null }];
   } else if (group_id) {
-    const { data: contacts, error: contactsError } = await supabase
-      .from("broadcast_contacts")
-      .select("phone_number, contact_name")
-      .eq("group_id", Number(group_id))
-      .eq("opt_in", true);
-
-    if (contactsError) {
-      return NextResponse.json({ error: contactsError.message }, { status: 500 });
+    // Page the contacts: PostgREST caps a single response at ~1,000 rows, so
+    // an unpaged read silently drops every contact beyond row 1,000 (G1).
+    const contacts: { phone_number: string; contact_name: string | null }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error: contactsError } = await supabase
+        .from("broadcast_contacts")
+        .select("phone_number, contact_name")
+        .eq("group_id", Number(group_id))
+        .eq("opt_in", true)
+        .range(from, from + 999);
+      if (contactsError) {
+        return NextResponse.json({ error: contactsError.message }, { status: 500 });
+      }
+      contacts.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
     }
-    recipients = contacts ?? [];
+    recipients = contacts;
   } else {
     return NextResponse.json({ error: "Either test_phone or group_id is required" }, { status: 400 });
   }
 
-  // Exclude globally opted-out phone numbers (STOP replies from any channel)
-  const { data: optedOutRows } = await supabase
-    .from("opt_out_list")
-    .select("phone_number");
-
-  const optedOutSet = new Set(
-    (optedOutRows ?? []).map((o) => normalizePhone(o.phone_number))
-  );
+  // Exclude globally opted-out phone numbers (STOP replies from any channel).
+  // Paginated read — a capped read would silently stop honouring opt-outs
+  // beyond the first 1,000 rows (A8).
+  const optedOutSet = await loadOptedOutPhones(supabase);
 
   const skippedOptedOut = recipients.filter((r) =>
     optedOutSet.has(normalizePhone(r.phone_number))
@@ -102,6 +108,24 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Double-submit guard (C3): identical sends are claimed atomically via a
+  // unique dedupe_key. The key embeds a 2-minute bucket, so a deliberate
+  // resend minutes later is unaffected — only parallel/double-click dupes.
+  const dedupeKey = crypto
+    .createHash("sha256")
+    .update(
+      [
+        user.id,
+        group_id ?? "",
+        test_phone ?? "",
+        template_name,
+        campaign_name ?? "",
+        JSON.stringify(params),
+        Math.floor(Date.now() / 120_000),
+      ].join("|")
+    )
+    .digest("hex");
+
   // Create broadcast history record
   const { data: historyRecord, error: historyError } = await supabase
     .from("broadcast_history")
@@ -116,9 +140,26 @@ export async function POST(request: NextRequest) {
       total_failed: 0,
       status: "sending",
       sent_by: user.email ?? null,
+      dedupe_key: dedupeKey,
     })
     .select()
     .single();
+
+  if (historyError?.code === "23505") {
+    const { data: existing } = await supabase
+      .from("broadcast_history")
+      .select("id")
+      .eq("dedupe_key", dedupeKey)
+      .maybeSingle();
+    return NextResponse.json(
+      {
+        error: "Duplicate submission — this broadcast is already in progress",
+        duplicate: true,
+        broadcast_id: existing?.id ?? null,
+      },
+      { status: 409 }
+    );
+  }
 
   if (historyError) {
     return NextResponse.json({ error: historyError.message }, { status: 500 });
@@ -193,7 +234,7 @@ export async function POST(request: NextRequest) {
 
     try {
       const res = await fetch(
-        `https://graph.facebook.com/${META_API_VERSION}/${META_PHONE_NUMBER_ID}/messages`,
+        `${META_GRAPH_BASE}/${META_API_VERSION}/${META_PHONE_NUMBER_ID}/messages`,
         {
           method: "POST",
           headers: {

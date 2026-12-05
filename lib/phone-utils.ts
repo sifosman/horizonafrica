@@ -9,9 +9,14 @@
  *   "0832763116"  → "27832763116"
  *   "+27 83 276 3116" → "27832763116"
  *   "27832763116" → "27832763116"
+ *   "0027 83 276 3116" → "27832763116"
  */
 export function normalizePhone(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
+  let digits = phone.replace(/\D/g, "");
+  // International dialling prefix: "0027…" means the same as "+27…"
+  if (digits.startsWith("00") && digits.length > 11) {
+    digits = digits.slice(2);
+  }
   // South African local format: 10 digits starting with 0 (e.g. 0832763116)
   if (digits.length === 10 && digits.startsWith("0")) {
     return "27" + digits.slice(1);

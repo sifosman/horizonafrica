@@ -4,6 +4,17 @@ export type LeadStatus = "new" | "contacted" | "qualified" | "converted" | "lost
 
 export type BroadcastStatus = "pending" | "sending" | "completed" | "failed";
 
+export type MessageCategory =
+  | "sales"
+  | "orders"
+  | "payments"
+  | "delivery"
+  | "general"
+  | "complaints"
+  | "uncertain";
+
+export type OrderTrack = "stock_on_hand" | "imported";
+
 export interface Lead {
   id: number;
   phone_number: string;
@@ -26,6 +37,10 @@ export interface Lead {
   offered_package: string | null;
   preferred_contact_number: string | null;
   needs_escalation: boolean | null;
+  order_track: OrderTrack | null;
+  human_takeover: boolean;
+  human_takeover_at: string | null;
+  human_takeover_by: string | null;
   last_campaign_contact_date: string | null;
   last_campaign_response: string | null;
   rejection_reason: string | null;
@@ -42,6 +57,8 @@ export interface Conversation {
   lead_score: LeadScore;
   session_id: string | null;
   message_id: string | null;
+  message_category: MessageCategory | null;
+  order_track: OrderTrack | null;
   timestamp: string;
   created_at: string;
 }
@@ -66,6 +83,7 @@ export interface BroadcastContact {
   contact_name: string | null;
   group_id: number | null;
   opt_in: boolean;
+  source: string;
   created_at: string;
 }
 
@@ -81,6 +99,7 @@ export interface BroadcastHistory {
   total_failed: number;
   status: BroadcastStatus;
   sent_by: string | null;
+  dedupe_key: string | null;
   created_at: string;
   completed_at: string | null;
 }
@@ -140,13 +159,17 @@ export type Classification =
 
 export type RejectionReason =
   | "price"
-  | "already_has_service"
-  | "not_needed"
+  | "sizing_fit"
+  | "delivery_time"
+  | "style_design"
+  | "competitor"
   | "not_now"
   | "needs_more_info"
-  | "competitor"
-  | "not_eligible"
-  | "other";
+  | "not_needed"
+  | "other"
+  // legacy telecoms reasons — kept for existing rows
+  | "already_has_service"
+  | "not_eligible";
 
 export type ClassifiedBy = "ai" | "manual";
 
@@ -254,7 +277,7 @@ export interface MessageDeliveryFailure {
 }
 
 // ---------------------------------------------------------------------------
-// Calling Queue + Opt-out types (Fibre Re-Engagement extension)
+// Calling Queue + Opt-out types (campaign re-engagement extension)
 // ---------------------------------------------------------------------------
 
 export type QueueStatus = "pending" | "called" | "converted" | "lost" | "callback_scheduled";
@@ -287,4 +310,142 @@ export interface OptOutEntry {
   reason: string | null;
   source_campaign_id: string | null;
   opted_out_at: string;
+}
+
+// ---- Shopify integration (Eastern Wear M2) ---------------------------------
+
+export interface ShopifyProductRow {
+  id: string;
+  shopify_product_id: number;
+  handle: string | null;
+  title: string;
+  category: string | null;
+  image_url: string | null;
+  description: string | null;
+  is_active: boolean;
+  last_synced_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ShopifyVariantRow {
+  id: string;
+  product_id: string;
+  shopify_variant_id: number;
+  title: string | null;
+  sku: string | null;
+  price_cents: number | null;
+  inventory_qty: number | null;
+  inventory_item_id: number | null;
+  available: boolean;
+  updated_at: string;
+}
+
+export interface ShopifyCustomerRow {
+  id: string;
+  shopify_customer_id: number;
+  phone: string | null;
+  email: string | null;
+  full_name: string | null;
+  orders_count: number;
+  total_spent_cents: number;
+  tags: string[];
+  accepts_marketing: boolean | null;
+  synced_to_broadcast: boolean;
+  last_synced_at: string | null;
+  created_at: string;
+}
+
+export interface ShopifyWebhookEvent {
+  id: string;
+  topic: string;
+  shopify_id: string | null;
+  payload: Record<string, unknown>;
+  processed: boolean;
+  error: string | null;
+  received_at: string;
+  created_at: string;
+}
+
+// ---- Orders (Eastern Wear M3) ----------------------------------------------
+
+export type OrderStatus =
+  | "pending_payment"
+  | "paid"
+  | "payment_failed"
+  | "cancelled"
+  | "expired"
+  | "handed_to_orders";
+
+export type DeliveryMethod = "delivery" | "collection";
+
+export interface OrderItem {
+  // null for imported-track items — they are not Shopify catalog variants
+  variant_id: number | null;
+  product_title: string;
+  variant_title: string | null;
+  sku: string | null;
+  qty: number;
+  price_cents: number | null;
+}
+
+export interface Order {
+  id: string;
+  order_number: number;
+  phone_number: string;
+  lead_id: number | null;
+  customer_name: string | null;
+  customer_email: string | null;
+  shopify_draft_order_id: number | null;
+  shopify_order_id: number | null;
+  shopify_order_number: string | null;
+  order_track: OrderTrack;
+  items: OrderItem[];
+  subtotal_cents: number | null;
+  delivery_fee_cents: number;
+  total_cents: number | null;
+  currency: string;
+  delivery_method: DeliveryMethod | null;
+  delivery_address: Record<string, unknown> | null;
+  payment_link: string | null;
+  status: OrderStatus;
+  paid_at: string | null;
+  dedupe_key: string | null;
+  paid_notified_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrderEvent {
+  id: string;
+  order_id: string;
+  event: string;
+  detail: Record<string, unknown> | null;
+  created_at: string;
+}
+
+// ---- Order follow-ups (Eastern Wear M6) ------------------------------------
+
+export type OrderFollowUpStatus =
+  | "pending"
+  | "sending"
+  | "sent"
+  | "failed"
+  | "cancelled";
+
+export interface OrderFollowUp {
+  id: string;
+  order_id: string | null;
+  lead_id: number | null;
+  phone_number: string;
+  sequence_step: number;
+  template_name: string;
+  scheduled_for: string;
+  status: OrderFollowUpStatus;
+  attempts: number;
+  meta_message_id: string | null;
+  error: string | null;
+  sent_at: string | null;
+  created_at: string;
+  updated_at: string;
 }

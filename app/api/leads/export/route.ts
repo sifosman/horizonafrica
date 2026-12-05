@@ -27,11 +27,17 @@ export async function GET(request: NextRequest) {
     query = query.eq("status", status);
   }
   if (search) {
-    const ors = [`full_name.ilike.%${search}%`, `phone_number.ilike.%${search}%`];
-    for (const v of phoneSearchVariants(search)) {
-      ors.push(`phone_number.ilike.%${v}%`);
+    // The term is spliced into a PostgREST or() filter — strip the
+    // characters that could break out of the ilike pattern and inject extra
+    // conditions (commas, parens, dots, quotes, backslashes, wildcards) (F5).
+    const term = search.replace(/[(),.*"'\\]/g, "").trim().slice(0, 100);
+    if (term) {
+      const ors = [`full_name.ilike.%${term}%`, `phone_number.ilike.%${term}%`];
+      for (const v of phoneSearchVariants(search)) {
+        ors.push(`phone_number.ilike.%${v}%`);
+      }
+      query = query.or(ors.join(","));
     }
-    query = query.or(ors.join(","));
   }
 
   const { data, error } = await query;

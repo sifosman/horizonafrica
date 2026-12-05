@@ -1,11 +1,14 @@
 import { createServiceClient } from "@/lib/supabase/service";
 import { normalizePhone } from "@/lib/phone-utils";
+import { loadOptedOutPhones } from "@/lib/opt-out";
+import { isHumanTakeover } from "@/lib/handover";
+import { META_GRAPH_BASE } from "@/lib/meta";
 
 const META_API_VERSION = process.env.META_API_VERSION ?? "v21.0";
 const META_PHONE_NUMBER_ID = process.env.META_PHONE_NUMBER_ID!;
 const META_ACCESS_TOKEN = process.env.META_ACCESS_TOKEN!;
 
-const FOLLOW_UP_TEMPLATE = "horizon_followup_v6";
+const FOLLOW_UP_TEMPLATE = process.env.LEAD_FOLLOWUP_TEMPLATE ?? "ew_followup_nudge";
 
 interface MetaSendResponse {
   messaging_product: string;
@@ -63,11 +66,57 @@ export async function sendFollowUps(leadId?: number): Promise<FollowUpResult> {
 
   const result: FollowUpResult = { processed: 0, sent: 0, failed: 0, errors: [] };
 
+  // Load the whole opt-out list once (paginated — PostgREST caps at ~1,000
+  // rows). Lead follow-ups must honour STOP too (A3).
+  const optedOut = await loadOptedOutPhones(supabase);
+
   for (const lead of (leads ?? []) as FollowUpLead[]) {
     result.processed++;
     const phone = normalizePhone(lead.phone_number);
+
+    // Opted-out phones are suppressed permanently — mark the follow-up done
+    // so it doesn't resurface every cron run.
+    if (optedOut.has(phone)) {
+      await supabase
+        .from("leads")
+        .update({
+          follow_up_sent: true,
+          follow_up_sent_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", lead.id);
+      continue;
+    }
+
+    // A human agent owns the conversation — skip this run entirely (the lead
+    // stays queued for the next cron after the takeover is released).
+    if (await isHumanTakeover(phone, supabase)) {
+      continue;
+    }
+
+    // Claim the row atomically: overlapping cron runs race on this update —
+    // only the winner proceeds, so the same follow-up can't be sent twice (C1).
+    const { data: claimed } = await supabase
+      .from("leads")
+      .update({
+        follow_up_sent: true,
+        follow_up_sent_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", lead.id)
+      .eq("follow_up_sent", false)
+      .select("id")
+      .maybeSingle();
+    if (!claimed) continue;
+
+    const unclaim = async () =>
+      supabase
+        .from("leads")
+        .update({ follow_up_sent: false, follow_up_sent_at: null })
+        .eq("id", lead.id);
+
     const name = lead.full_name ?? "there";
-    const pkg = lead.offered_package ?? lead.product_interest ?? "fibre";
+    const pkg = lead.offered_package ?? lead.product_interest ?? "your item";
 
     const payload = {
       messaging_product: "whatsapp",
@@ -91,7 +140,7 @@ export async function sendFollowUps(leadId?: number): Promise<FollowUpResult> {
 
     try {
       const res = await fetch(
-        `https://graph.facebook.com/${META_API_VERSION}/${META_PHONE_NUMBER_ID}/messages`,
+        `${META_GRAPH_BASE}/${META_API_VERSION}/${META_PHONE_NUMBER_ID}/messages`,
         {
           method: "POST",
           headers: {
@@ -107,20 +156,14 @@ export async function sendFollowUps(leadId?: number): Promise<FollowUpResult> {
       if (!res.ok || data.error) {
         result.failed++;
         result.errors.push(`${phone}: ${data.error?.message ?? "Unknown error"}`);
+        await unclaim();
       } else {
-        await supabase
-          .from("leads")
-          .update({
-            follow_up_sent: true,
-            follow_up_sent_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", lead.id);
         result.sent++;
       }
     } catch {
       result.failed++;
       result.errors.push(`${phone}: Network error`);
+      await unclaim();
     }
   }
 

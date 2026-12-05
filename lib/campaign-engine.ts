@@ -1,5 +1,6 @@
 import { createServiceClient } from "@/lib/supabase/service";
 import { normalizePhone } from "@/lib/phone-utils";
+import { META_GRAPH_BASE } from "@/lib/meta";
 
 const META_API_VERSION = process.env.META_API_VERSION ?? "v21.0";
 const META_PHONE_NUMBER_ID = process.env.META_PHONE_NUMBER_ID!;
@@ -493,7 +494,7 @@ export async function sendCampaignMessage(
 
   try {
     const res = await fetch(
-      `https://graph.facebook.com/${META_API_VERSION}/${META_PHONE_NUMBER_ID}/messages`,
+      `${META_GRAPH_BASE}/${META_API_VERSION}/${META_PHONE_NUMBER_ID}/messages`,
       {
         method: "POST",
         headers: {

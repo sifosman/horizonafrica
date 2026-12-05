@@ -32,23 +32,23 @@ export interface ReportsData {
 }
 
 const CHART_COLORS = {
-  primary: "#f06000",
-  secondary: "#002050",
-  tertiary: "#005fa8",
-  hot: "#002050",
-  warm: "#b9c6ea",
-  cold: "#dae2fd",
-  success: "#005fa8",
-  warning: "#f06000",
+  primary: "#6e1c31",
+  secondary: "#3d2226",
+  tertiary: "#a6652a",
+  hot: "#6e1c31",
+  warm: "#e6b0b8",
+  cold: "#eedfe1",
+  success: "#a6652a",
+  warning: "#8a6d1f",
   error: "#ba1a1a",
 };
 
 const tooltipStyle = {
   backgroundColor: "#ffffff",
-  border: "1px solid #b9c6ea",
+  border: "1px solid #dccdd0",
   borderRadius: "8px",
   fontSize: "12px",
-  color: "#001040",
+  color: "#261a1c",
 };
 
 export function ReportsCharts({ data }: { data: ReportsData }) {
@@ -74,15 +74,15 @@ export function ReportsCharts({ data }: { data: ReportsData }) {
                 <stop offset="95%" stopColor={CHART_COLORS.primary} stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#dae2fd" vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#eedfe1" vertical={false} />
             <XAxis
               dataKey="date"
-              tick={{ fontSize: 11, fill: "#2a3349" }}
+              tick={{ fontSize: 11, fill: "#584449" }}
               tickLine={false}
-              axisLine={{ stroke: "#b9c6ea" }}
+              axisLine={{ stroke: "#dccdd0" }}
             />
             <YAxis
-              tick={{ fontSize: 11, fill: "#2a3349" }}
+              tick={{ fontSize: 11, fill: "#584449" }}
               tickLine={false}
               axisLine={false}
               allowDecimals={false}
@@ -156,10 +156,10 @@ export function ReportsCharts({ data }: { data: ReportsData }) {
           </p>
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={data.statusBreakdown} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" stroke="#dae2fd" horizontal={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#eedfe1" horizontal={false} />
               <XAxis
                 type="number"
-                tick={{ fontSize: 11, fill: "#2a3349" }}
+                tick={{ fontSize: 11, fill: "#584449" }}
                 tickLine={false}
                 axisLine={false}
                 allowDecimals={false}
@@ -167,12 +167,12 @@ export function ReportsCharts({ data }: { data: ReportsData }) {
               <YAxis
                 type="category"
                 dataKey="status"
-                tick={{ fontSize: 11, fill: "#2a3349" }}
+                tick={{ fontSize: 11, fill: "#584449" }}
                 tickLine={false}
-                axisLine={{ stroke: "#b9c6ea" }}
+                axisLine={{ stroke: "#dccdd0" }}
                 width={90}
               />
-              <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "#eaedff" }} />
+              <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "#f1e6e7" }} />
               <Bar
                 dataKey="count"
                 name="Leads"
@@ -197,23 +197,23 @@ export function ReportsCharts({ data }: { data: ReportsData }) {
           {data.broadcastPerformance.length > 0 ? (
             <ResponsiveContainer width="100%" height={280}>
               <BarChart data={data.broadcastPerformance}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#dae2fd" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#eedfe1" vertical={false} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fontSize: 10, fill: "#2a3349" }}
+                  tick={{ fontSize: 10, fill: "#584449" }}
                   tickLine={false}
-                  axisLine={{ stroke: "#b9c6ea" }}
+                  axisLine={{ stroke: "#dccdd0" }}
                   angle={-15}
                   textAnchor="end"
                   height={60}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: "#2a3349" }}
+                  tick={{ fontSize: 11, fill: "#584449" }}
                   tickLine={false}
                   axisLine={false}
                   allowDecimals={false}
                 />
-                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "#eaedff" }} />
+                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "#f1e6e7" }} />
                 <Legend wrapperStyle={{ fontSize: 11 }} iconType="circle" />
                 <Bar dataKey="sent" name="Sent" fill={CHART_COLORS.secondary} radius={[4, 4, 0, 0]} barSize={20} />
                 <Bar dataKey="delivered" name="Delivered" fill={CHART_COLORS.tertiary} radius={[4, 4, 0, 0]} barSize={20} />
@@ -239,10 +239,10 @@ export function ReportsCharts({ data }: { data: ReportsData }) {
           {data.productInterests.length > 0 ? (
             <ResponsiveContainer width="100%" height={280}>
               <BarChart data={data.productInterests} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="#dae2fd" horizontal={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#eedfe1" horizontal={false} />
                 <XAxis
                   type="number"
-                  tick={{ fontSize: 11, fill: "#2a3349" }}
+                  tick={{ fontSize: 11, fill: "#584449" }}
                   tickLine={false}
                   axisLine={false}
                   allowDecimals={false}
@@ -250,12 +250,12 @@ export function ReportsCharts({ data }: { data: ReportsData }) {
                 <YAxis
                   type="category"
                   dataKey="name"
-                  tick={{ fontSize: 11, fill: "#2a3349" }}
+                  tick={{ fontSize: 11, fill: "#584449" }}
                   tickLine={false}
-                  axisLine={{ stroke: "#b9c6ea" }}
+                  axisLine={{ stroke: "#dccdd0" }}
                   width={120}
                 />
-                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "#eaedff" }} />
+                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "#f1e6e7" }} />
                 <Bar
                   dataKey="count"
                   name="Leads"

@@ -1,15 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, MessageSquare, Radio, Settings, X, Plus, HelpCircle, LogOut, BarChart3, Bell, FileText, Package, HeartPulse, Megaphone, PhoneOutgoing } from "lucide-react";
-import logo from "@/app/assets/logo.png";
+import { LayoutDashboard, Users, MessageSquare, Radio, Settings, X, Plus, HelpCircle, LogOut, BarChart3, Bell, FileText, Package, HeartPulse, Megaphone, PhoneOutgoing, ShoppingBag } from "lucide-react";
 
 const navItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/leads", label: "Leads", icon: Users },
   { href: "/conversations", label: "Conversations", icon: MessageSquare },
+  { href: "/orders", label: "Orders", icon: ShoppingBag },
   { href: "/broadcasts", label: "Broadcasts", icon: Radio },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone },
   { href: "/calling-queue", label: "Calling Queue", icon: PhoneOutgoing },
@@ -39,14 +38,14 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
       >
         {/* Brand Header */}
         <div className="mb-6 flex items-center justify-between px-4">
-          <Image
-            src={logo}
-            alt="Horizon Africa"
-            className="h-20 w-auto object-contain"
-            priority
+          <img
+            src="/ew-badge.png"
+            alt="Eastern Wear by Kersh"
+            className="h-16 w-auto rounded-lg object-cover"
           />
           <button
             onClick={onClose}
+            aria-label="Close menu"
             className="text-on-surface-variant hover:text-on-surface lg:hidden"
           >
             <X className="h-5 w-5" />

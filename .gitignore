@@ -3,6 +3,8 @@ node_modules/
 
 # next.js
 .next/
+.next-proxy/
+.next-ew-test/
 out/
 
 # env files
@@ -31,6 +33,14 @@ workflow-inbound-ai-v2-backup-*.json
 
 # test artifacts
 tests/screenshots/
+tests/shots/
 tests/test-results.json
 tests/*-results.json
 backups/
+repurpose/*.pages
+repurpose/*env*.txt
+repurpose/*env*.md
+repurpose/*.rtf
+share/
+.next-break/
+tests/ew-break-server.log

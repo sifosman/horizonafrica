@@ -47,6 +47,12 @@ export async function GET(request: NextRequest) {
     recentLeads,
     recentConversations,
     broadcastHistory,
+    allOrders,
+    orderFollowUps,
+    handoverEventsInRange,
+    activeTakeovers,
+    optOutsInRange,
+    totalOptOuts,
   ] = await Promise.all([
     supabase
       .from("leads")
@@ -88,6 +94,30 @@ export async function GET(request: NextRequest) {
       .gte("created_at", startDateISO)
       .order("created_at", { ascending: false })
       .limit(10),
+    supabase
+      .from("orders")
+      .select("id, order_track, status, total_cents")
+      .gte("created_at", startDateISO),
+    supabase
+      .from("follow_ups")
+      .select("order_id")
+      .not("order_id", "is", null),
+    supabase
+      .from("handover_events")
+      .select("*", { count: "exact", head: true })
+      .eq("action", "takeover")
+      .gte("created_at", startDateISO),
+    supabase
+      .from("leads")
+      .select("*", { count: "exact", head: true })
+      .eq("human_takeover", true),
+    supabase
+      .from("opt_out_list")
+      .select("*", { count: "exact", head: true })
+      .gte("opted_out_at", startDateISO),
+    supabase
+      .from("opt_out_list")
+      .select("*", { count: "exact", head: true }),
   ]);
 
   const totalLeads = allLeads.data?.length ?? 0;
@@ -159,9 +189,9 @@ export async function GET(request: NextRequest) {
     }
   });
   const scoreDistribution = [
-    { name: "HOT", value: scoreCounts.HOT, color: "#002050" },
-    { name: "WARM", value: scoreCounts.WARM, color: "#b9c6ea" },
-    { name: "COLD", value: scoreCounts.COLD, color: "#dae2fd" },
+    { name: "HOT", value: scoreCounts.HOT, color: "#6e1c31" },
+    { name: "WARM", value: scoreCounts.WARM, color: "#e6b0b8" },
+    { name: "COLD", value: scoreCounts.COLD, color: "#eedfe1" },
   ];
 
   // Status breakdown
@@ -211,9 +241,83 @@ export async function GET(request: NextRequest) {
 
   // Escalation summary
   const escalationData = [
-    { type: "Escalated to Human", count: totalEscalated, color: "#f06000" },
-    { type: "Handled by AI", count: Math.max(0, totalLeads - totalEscalated), color: "#002050" },
+    { type: "Escalated to Human", count: totalEscalated, color: "#8a6d1f" },
+    { type: "Handled by AI", count: Math.max(0, totalLeads - totalEscalated), color: "#3d2226" },
   ];
+
+  // Orders by track (scope freeze §6 — stock-on-hand and imported must be
+  // reported separately).
+  const trackAgg: Record<string, { total: number; paid: number; inProgress: number; handedToOrders: number; revenueCents: number }> = {};
+  for (const track of ["stock_on_hand", "imported"]) {
+    trackAgg[track] = { total: 0, paid: 0, inProgress: 0, handedToOrders: 0, revenueCents: 0 };
+  }
+  allOrders.data?.forEach((order) => {
+    const bucket = trackAgg[order.order_track];
+    if (!bucket) return;
+    bucket.total++;
+    if (order.status === "paid") {
+      bucket.paid++;
+      bucket.revenueCents += order.total_cents ?? 0;
+    } else if (order.status === "handed_to_orders") {
+      bucket.handedToOrders++;
+    } else if (order.status === "pending_payment" || order.status === "payment_failed") {
+      bucket.inProgress++;
+    }
+  });
+  const ordersByTrack = [
+    { track: "stock_on_hand" as const, label: "Stock on hand", ...trackAgg.stock_on_hand },
+    { track: "imported" as const, label: "Imported", ...trackAgg.imported },
+  ];
+
+  // Scope-freeze §8 metrics --------------------------------------------------
+  // Follow-up conversion: a paid order that had entered the unpaid-order
+  // follow-up sequence (≥1 follow_ups row), split by order track.
+  const orderTrackById = new Map<string, string>();
+  allOrders.data?.forEach((o) => orderTrackById.set(o.id, o.order_track));
+  const sequencedOrderIds = new Set<string>();
+  orderFollowUps.data?.forEach((f) => {
+    if (f.order_id) sequencedOrderIds.add(f.order_id);
+  });
+  const followUpAgg: Record<string, { entered: number; converted: number }> = {
+    stock_on_hand: { entered: 0, converted: 0 },
+    imported: { entered: 0, converted: 0 },
+  };
+  allOrders.data?.forEach((order) => {
+    if (!sequencedOrderIds.has(order.id)) return;
+    const bucket = followUpAgg[order.order_track];
+    if (!bucket) return;
+    bucket.entered++;
+    if (order.status === "paid") bucket.converted++;
+  });
+  const followUpConversion = [
+    {
+      track: "stock_on_hand" as const,
+      ...followUpAgg.stock_on_hand,
+      rate: followUpAgg.stock_on_hand.entered > 0
+        ? Math.round((followUpAgg.stock_on_hand.converted / followUpAgg.stock_on_hand.entered) * 100)
+        : 0,
+    },
+    {
+      track: "imported" as const,
+      ...followUpAgg.imported,
+      rate: followUpAgg.imported.entered > 0
+        ? Math.round((followUpAgg.imported.converted / followUpAgg.imported.entered) * 100)
+        : 0,
+    },
+  ];
+
+  // Handover (§8): conversations taken over by a team member, counted from
+  // the handover_events audit trail; active = currently under human control.
+  const handovers = {
+    inRange: handoverEventsInRange.count ?? 0,
+    active: activeTakeovers.count ?? 0,
+  };
+
+  // Opt-out (§8): customers who asked not to be contacted.
+  const optOuts = {
+    inRange: optOutsInRange.count ?? 0,
+    total: totalOptOuts.count ?? 0,
+  };
 
   return NextResponse.json({
     kpis: {
@@ -231,5 +335,9 @@ export async function GET(request: NextRequest) {
     broadcastPerformance,
     productInterests,
     escalationRate: escalationData,
+    ordersByTrack,
+    followUpConversion,
+    handovers,
+    optOuts,
   });
 }
